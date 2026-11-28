@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -315,25 +316,43 @@ func (a *AuthClient) Page(id string) (Page, error) {
 	return Page{}, errors.New("page not found")
 }
 
-// Manifest lists every page with its version, and the themes they and the profiles use.
-func (a *AuthClient) Manifest() (pages []PageRef, themes []string) {
-	pages, seen := []PageRef{}, map[string]bool{}
+// Manifest lists the pages of the configurations seen with their version, and
+// the themes they and the configurations seen use.
+func (a *AuthClient) Manifest(seen seenConfigs) (pages []PageRef, themes []string) {
+	pages, used := []PageRef{}, map[string]bool{}
 	use := func(theme string) {
-		if theme != "" && !seen[theme] {
-			seen[theme] = true
+		if theme != "" && !used[theme] {
+			used[theme] = true
 			themes = append(themes, theme)
 		}
 	}
 	c := a.snapshot()
 	for _, p := range c.Pages {
-		pages = append(pages, PageRef{p.ID, p.Version})
-		use(p.Theme)
+		if seen.has(p.TerminalProfile) {
+			pages = append(pages, PageRef{p.ID, p.Version})
+			use(p.Theme)
+		}
 	}
-	// A new profile's theme, before its first page.
+	// A new configuration's theme, before its first page.
 	for _, p := range c.TerminalProfiles {
-		use(p.Theme)
+		if seen.has(p.ID) {
+			use(p.Theme)
+		}
 	}
 	return pages, themes
+}
+
+// OwnProfile is the configuration a terminal shows: the one the admin gave it
+// when it fits its screen, else the default one (as the app picks it).
+func (a *AuthClient) OwnProfile(term string) string {
+	t := a.Terminal(term)
+	screen := cmp.Or(t.Screen, t.DetectedScreen)
+	for _, p := range a.TerminalProfiles() {
+		if p.ID == t.TerminalProfile && p.Format == screen {
+			return p.ID
+		}
+	}
+	return defaultProfile
 }
 
 func (a *AuthClient) HomePage() string { return a.snapshot().HomePage }

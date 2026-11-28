@@ -158,6 +158,24 @@ type session struct {
 	inflight chan struct{}
 	rate     *bucket
 	rateLog  time.Time // last « too many requests » journaled, one a minute (mu)
+	shown    string    // another configuration a parent shows here (mu), "" = none
+}
+
+// configurations is what this connection may read of them (pages.go).
+func (s *session) configurations() seenConfigs {
+	c, _ := s.current()
+	if c == nil {
+		return seenConfigs{}
+	}
+	v := seenConfigs{list: *c.Lvl <= 1, profiles: map[string]bool{s.ch.auth.OwnProfile(c.Term): true}}
+	s.mu.Lock()
+	if !v.list {
+		s.shown = "" // signed out: this terminal's only, until chosen again
+	} else if s.shown != "" {
+		v.profiles[s.shown] = true
+	}
+	s.mu.Unlock()
+	return v
 }
 
 // logLine journals what this connection did (step 5e-3): who by its token.
@@ -300,13 +318,14 @@ func (s *session) pushResources() {
 	if c != nil {
 		s.ch.hub.push(s.client, map[string]any{"push": "terminal", "terminal": s.ch.auth.Terminal(c.Term)})
 	}
-	pages, used := s.ch.auth.Manifest()
+	seen := s.configurations()
+	pages, used := s.ch.auth.Manifest(seen)
 	themes := []map[string]string{}
 	for _, id := range used {
 		themes = append(themes, map[string]string{"id": id, "hash": themeHash(s.ch.themes, id)})
 	}
 	s.ch.hub.push(s.client, map[string]any{"push": "resources", "pages": pages, "themes": themes,
-		"homePage": s.ch.auth.HomePage(), "terminalProfiles": s.ch.auth.TerminalProfiles(), "release": releasePush()})
+		"homePage": s.ch.auth.HomePage(), "terminalProfiles": seen.cards(s.ch.auth.TerminalProfiles()), "release": releasePush()})
 }
 
 // current returns the accepted claims and token, nil when the app holds
@@ -438,9 +457,26 @@ func (s *session) handle(req request) (any, *opError) {
 		var id string
 		json.Unmarshal(req.Value, &id)
 		p, err := s.ch.auth.Page(id)
+		if err == nil && !s.configurations().has(p.TerminalProfile) {
+			return nil, fail(failRefused, "a page of another configuration")
+		}
 		return p, invalid(err)
 	case "pages":
-		return s.ch.auth.Pages(), nil
+		seen := s.configurations()
+		return slices.DeleteFunc(slices.Clone(s.ch.auth.Pages()), func(p Page) bool { return !seen.has(p.TerminalProfile) }), nil
+	case "showProfile":
+		// A parent shows another configuration on this terminal, to change it:
+		// its pages come with the next manifest ("" = this terminal's only).
+		var id string
+		json.Unmarshal(req.Value, &id)
+		if *c.Lvl > 1 {
+			return nil, fail(failRefused, "level 1 at least")
+		}
+		s.mu.Lock()
+		s.shown = id
+		s.mu.Unlock()
+		s.pushResources()
+		return true, nil
 	case "savePage", "deletePage", "setHomePage", "saveTerminalProfile":
 		if s.ch.outer {
 			return nil, fail(failRefused, "the pages are written from inside the house only")

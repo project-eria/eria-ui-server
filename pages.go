@@ -1,9 +1,13 @@
 package main
 
-import "encoding/json"
+import (
+	"cmp"
+	"encoding/json"
+	"slices"
+)
 
-// Pages (eria-ui-app PLAN §5.000): every page is shared and shown on every
-// terminal; kept by auth (AUTH-DESIGN §3.6), served by the relay. A page is a flat list of functions,
+// Pages (eria-ui-app PLAN §5.000): each belongs to one configuration (terminal
+// profile) and is sent only to the terminals that show it; kept by auth (AUTH-DESIGN §3.6), served by the relay. A page is a flat list of functions,
 // rendered by the theme, aspect and layout chosen at its creation (fixed
 // from then on: another look means another page).
 
@@ -50,4 +54,28 @@ type Element struct {
 type PageRef struct {
 	ID      string `json:"id"`
 	Version int    `json:"version"`
+}
+
+// defaultProfile is the configuration of a terminal without one, and of a page
+// saved before configurations.
+const defaultProfile = "default"
+
+// seenConfigs is what a connection may read of the configurations: its
+// terminal's; a parent (level 1) the names of the others, and the pages of the
+// one they chose to show on this terminal. ERIA Admin reads them all from auth.
+type seenConfigs struct {
+	list     bool            // every configuration's card, without its pages
+	profiles map[string]bool // configurations whose pages are sent
+}
+
+func (v seenConfigs) has(profile string) bool {
+	return v.profiles[cmp.Or(profile, defaultProfile)]
+}
+
+// cards keeps the configurations this connection may see.
+func (v seenConfigs) cards(all []TerminalProfile) []TerminalProfile {
+	if v.list {
+		return all
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(p TerminalProfile) bool { return !v.has(p.ID) })
 }

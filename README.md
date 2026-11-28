@@ -30,8 +30,9 @@ The app sends `{"id", "op", …}`; each request gets one reply `{"id", "result"}
 | `reportType` | `value`: `watch` … `tv` | `true` (screen deduced by the app, passed to auth) |
 | `services` | — | services, each with `can {read, write, invoke}` for this connection |
 | `contexts` | — | list |
-| `page` | `value`: id | page |
-| `pages` | — | every page |
+| `page` | `value`: id | page, of a configuration this connection sees (else refused) |
+| `pages` | — | the pages of the configurations this connection sees |
+| `showProfile` | `value`: configuration id, `""` = this terminal's only | `true`; a parent (level ≤ 1) shows another configuration here to change it: its pages come with the next `resources` |
 | `savePage` | `value`: page (no `id` = new, with a known `theme` — `""` = Base; same `version` as stored; `theme`, `aspect`, `layout` fixed after creation) | page, saved by auth (a signed-in person of level ≤ 1) |
 | `deletePage` | `value`: id | `true` (same) |
 | `setHomePage` | `value`: page id, `""` = none | `true`; the house's start page (same) |
@@ -48,8 +49,10 @@ The app sends `{"id", "op", …}`; each request gets one reply `{"id", "result"}
 | `td` | `thing` | the Thing's TD as received (level ≤ 1) |
 
 Pushed: `welcome` (without a token), or `welcome {terminal, level, signedIn}` then
-`resources {pages: [{id, version}], themes: [{id, hash}], homePage}` (every page, and the
-signed themes they use; again whenever the configuration changes), then
+`resources {pages: [{id, version}], themes: [{id, hash}], homePage, terminalProfiles}` (the
+pages of the terminal's configuration, and of the one a parent shows with `showProfile`; every
+configuration's card for level ≤ 1, its own only otherwise; the signed themes they use; again
+whenever the configuration changes), then
 `value {thing, property, value}`, `event {thing, event, value}`, `online {thing, online}`,
 `things-changed`, `contexts-changed`, `notices-changed` (ask `notices` again),
 `tunnel {tunnel, data}` (base64) and `tunnel-closed {tunnel}`.
