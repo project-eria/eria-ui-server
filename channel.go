@@ -21,6 +21,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/project-eria/go-wot/auth"
 	"github.com/project-eria/go-wot/auth/authz"
+	"github.com/project-eria/go-wot/auth/tables"
 	zlog "github.com/rs/zerolog/log"
 )
 
@@ -543,8 +544,7 @@ func (s *session) handle(req request) (any, *opError) {
 			return nil, fail(failInvalid, "unknown Thing")
 		}
 		if d := s.ch.auth.Decide(token, k.Thing, k.function(), true); !d.Allow {
-			s.logLine(auth.Line{Type: "relay.denied", Object: k.Thing, Result: "denied", Reason: "step " + strconv.Itoa(d.Step),
-				Detail: k.Kind + " " + k.Name + ": " + d.Reason})
+			s.logLine(tables.Denied("relay.denied", k.Thing, k.function(), d))
 			return nil, fail(failRefused, "access denied")
 		}
 		if err := s.ch.hub.follow(s.client, k); err != nil {

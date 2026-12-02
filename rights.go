@@ -4,7 +4,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/sha256"
-	"errors"
 	"net/http"
 	"net/url"
 	"sync"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/project-eria/go-wot/auth"
 	"github.com/project-eria/go-wot/auth/authz"
+	"github.com/project-eria/go-wot/auth/tables"
 	zlog "github.com/rs/zerolog/log"
 )
 
@@ -21,10 +21,7 @@ import (
 // same decision (authz) to each app's token before passing a value on. It
 // also uses it to tell the app what it may do (Can), display only.
 
-const (
-	domainRelayToken = "eria-relay-token-v1"
-	tableTTL         = 30 * time.Second
-)
+const domainRelayToken = "eria-relay-token-v1"
 
 // serviceToken is the relay's own token for a Thing (its DNS-SD instance),
 // "" for the coordinator; "" when auth gives none, and in tests.
@@ -39,21 +36,16 @@ func setBearer(h http.Header, token string) {
 type rights struct {
 	key *ecdsa.PrivateKey // the relay's certificate key: proves its token requests
 
-	mu      sync.Mutex
-	tokens  map[string]heldToken // by Thing, "" for the coordinator
-	tables  map[string]*heldTable
-	refresh sync.Mutex // one service token request at a time
+	mu         sync.Mutex
+	tokens     map[string]heldToken // by Thing, "" for the coordinator
+	refresh    sync.Mutex           // one service token request at a time
+	tablesOnce sync.Once
+	held       *tables.Tables
 }
 
 type heldToken struct {
 	token            string
 	iat, exp, failed time.Time
-}
-
-type heldTable struct {
-	doc      auth.Doc
-	fetched  time.Time
-	fetching bool
 }
 
 // ServiceToken returns the relay's token for thing (§4.7 step 4e: a Thing
@@ -137,76 +129,47 @@ func (a *AuthClient) newServiceToken(thing string) (heldToken, error) {
 	return heldToken{token: out.Token, iat: time.Unix(c.Iat, 0), exp: time.Unix(c.Exp, 0)}, nil
 }
 
+// tables holds the signed tables of the observed Things (go-wot
+// auth/tables): fetched again every 30 s, forgotten when auth has none. No
+// age limit: without auth the relay gets no service token within 5 minutes,
+// its observations close at the expiry of the last one (step 6b), and it
+// falls back on reads with each app's token, decided by the Things. A stale
+// table serves it no longer than that.
+func (a *AuthClient) tables() *tables.Tables {
+	a.rights.tablesOnce.Do(func() {
+		a.rights.held = &tables.Tables{Fetch: a.fetchTable, Aud: a.aud, Now: a.now,
+			Keys: func() auth.KeyLookup {
+				a.mu.RLock()
+				defer a.mu.RUnlock()
+				return a.keys
+			}}
+	})
+	return a.rights.held
+}
+
 // Table returns the signed table held for a Thing. A stale one is fetched
 // again in the background, unless wait: then now. No table: everything None.
 func (a *AuthClient) Table(thing string, wait bool) auth.Doc {
-	a.rights.mu.Lock()
-	h, ok := a.rights.tables[thing]
-	if !ok {
-		h = &heldTable{}
-		a.rights.tables[thing] = h
-	}
-	stale := a.now().Sub(h.fetched) > tableTTL && !h.fetching
-	if stale {
-		h.fetching = true
-	}
-	doc := h.doc
-	a.rights.mu.Unlock()
-	if !stale {
-		return doc
-	}
-	fetch := func() {
-		d, err := a.fetchTable(thing, doc.Version)
-		a.rights.mu.Lock()
-		defer a.rights.mu.Unlock()
-		h.fetching, h.fetched = false, a.now()
-		if err == nil && d.Version > h.doc.Version {
-			h.doc = d
-		} else if err != nil && !errors.Is(err, errNoTable) {
-			zlog.Warn().Err(err).Str("thing", thing).Msg("[rights] table not refreshed")
-		}
-	}
-	if !wait {
-		go fetch()
-		return doc
-	}
-	fetch()
-	a.rights.mu.Lock()
-	defer a.rights.mu.Unlock()
-	return h.doc
+	doc, _ := a.tables().Table(thing, wait)
+	return doc
 }
 
-var errNoTable = errors.New("no table")
-
-func (a *AuthClient) fetchTable(thing string, held int64) (auth.Doc, error) {
+func (a *AuthClient) fetchTable(thing string) (string, error) {
 	var out struct{ Doc string }
 	status, err := a.call(http.MethodGet, "/v1/tables/"+url.PathEscape(thing), "", nil, &out)
 	if status == http.StatusNotFound {
-		return auth.Doc{}, errNoTable
+		return "", tables.ErrNoTable
 	}
-	if err != nil {
-		return auth.Doc{}, err
-	}
-	a.mu.RLock()
-	keys := a.keys
-	a.mu.RUnlock()
-	return auth.ParseDoc(out.Doc, keys, a.aud, auth.DocTable, thing)
+	return out.Doc, err
 }
 
 // Decide is the decision of a Thing, run by the relay for an app's token.
 func (a *AuthClient) Decide(token, thing string, f authz.Function, wait bool) authz.Decision {
-	table := a.Table(thing, wait)
 	a.mu.RLock()
 	keys, revoked := a.keys, a.revoked
 	a.mu.RUnlock()
-	return authz.Decide(authz.Check{
-		Request:  authz.Request{Mode: authz.Normal, Verifier: authz.Relay, Token: token, Keys: keys, Aud: a.aud, Now: a.now()},
-		Thing:    thing,
-		Zones:    table.Zones,
-		Table:    table.Table,
-		Revoked:  &revoked,
-		Function: f,
-	})
+	r := authz.Request{Mode: authz.Normal, Verifier: authz.Relay, Token: token, Keys: keys, Aud: a.aud, Now: a.now()}
+	return a.tables().Decide(r, &revoked, thing, f, wait)
 }
 
 // --- Rate limit (G40) ---
