@@ -18,7 +18,7 @@ import (
 func TestBackAtOnceAfterTokenExpiry(t *testing.T) {
 	old := retryMin
 	retryMin = 400 * time.Millisecond
-	defer func() { retryMin = old }()
+	lasted := retryMin + 100*time.Millisecond // read here: the handlers outlive the test's own use of retryMin
 
 	connected, ended := make(chan time.Time, 4), make(chan time.Time, 4)
 	upgrader := websocket.Upgrader{}
@@ -29,7 +29,7 @@ func TestBackAtOnceAfterTokenExpiry(t *testing.T) {
 		}
 		defer c.Close()
 		connected <- time.Now()
-		time.Sleep(retryMin + 100*time.Millisecond) // a socket that lasted
+		time.Sleep(lasted) // a socket that lasted
 		c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(protocolWebSocket.CloseTokenExpired, "token expired"), time.Now().Add(time.Second))
 		ended <- time.Now()
 	}))
@@ -39,8 +39,17 @@ func TestBackAtOnceAfterTokenExpiry(t *testing.T) {
 	registry.things["urn:test"] = &thingEntry{seen: time.Now(), td: TD{ID: "urn:test",
 		Events: map[string]Event{"ring": {Forms: []Form{{Href: "ws" + strings.TrimPrefix(up.URL, "http") + "/ring", Op: []any{"subscribeevent"}}}}}}}
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go NewHub(registry).keepFollowing(ctx, feedKey{Thing: "urn:test", Kind: kindEvent, Name: "ring"})
+	stopped := make(chan struct{})
+	go func() {
+		NewHub(registry).keepFollowing(ctx, feedKey{Thing: "urn:test", Kind: kindEvent, Name: "ring"})
+		close(stopped)
+	}()
+	// keepFollowing reads retryMin: it is put back only once it has returned
+	defer func() {
+		cancel()
+		<-stopped
+		retryMin = old
+	}()
 
 	<-connected
 	end := <-ended
