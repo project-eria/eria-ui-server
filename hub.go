@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/project-eria/go-wot/protocolWebSocket"
 	"io"
 	"maps"
 	"net/http"
@@ -255,6 +256,13 @@ func (h *Hub) keepFollowing(ctx context.Context, k feedKey) {
 		if errors.Is(err, errRefusedFeed) && k.Kind == kindProperty {
 			zlog.Info().Str("thing", k.Thing).Str(k.Kind, k.Name).Msg("[hub:keepFollowing] observation refused, polling")
 			h.poll(ctx, k)
+			continue
+		}
+		// The Thing closed the observation at the expiry of the token: back
+		// at once with the current one, or an event sent meanwhile is lost.
+		// Only for a socket that lasted, never in a loop.
+		if websocket.IsCloseError(err, protocolWebSocket.CloseTokenExpired) && time.Since(start) > retryMin {
+			wait = retryMin
 			continue
 		}
 		if err != nil && ctx.Err() == nil {
