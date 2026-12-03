@@ -271,8 +271,8 @@ func TestChannel(t *testing.T) {
 	if r := a.call("write", map[string]any{"thing": "urn:test", "name": "mode", "value": 1}); r["result"] != nil || r["error"] != nil {
 		t.Errorf("write = %v", r)
 	}
-	if r := a.call("write", map[string]any{"thing": "urn:test", "name": "temp", "value": 1}); errType(r) != failRefused {
-		t.Errorf("write read-only = %v, want refused", r)
+	if r := a.call("write", map[string]any{"thing": "urn:test", "name": "temp", "value": 1}); errType(r) != failInvalid {
+		t.Errorf("write read-only = %v, want invalid", r)
 	}
 	if r := a.call("invoke", map[string]any{"thing": "urn:test", "name": "secret", "confirm": "c"}); errType(r) != failRefused {
 		t.Errorf("Thing answering 403 = %v, want refused", r)

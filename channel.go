@@ -419,7 +419,7 @@ func (s *session) handle(req request) (any, *opError) {
 		// People write only what the services show as writable (capability
 		// state is read-only).
 		if !isWritable(td, req.Name) {
-			return nil, fail(failRefused, "read-only property")
+			return nil, fail(failInvalid, "read-only property")
 		}
 		if len(req.Value) == 0 {
 			return nil, fail(failInvalid, "no value")
