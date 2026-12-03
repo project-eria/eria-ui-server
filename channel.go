@@ -417,7 +417,7 @@ func (s *session) handle(req request) (any, *opError) {
 			return nil, err
 		}
 		// People write only what the services show as writable (capability
-		// state is read-only).
+		// state is read-only). Not a matter of rights: a bad request.
 		if !isWritable(td, req.Name) {
 			return nil, fail(failInvalid, "read-only property")
 		}
@@ -763,6 +763,9 @@ func callThing(td TD, method, url string, body []byte, token, confirm string) (j
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		// The Thing's guard journals its own reason; this line says which call it was
+		zlog.Info().Int("status", resp.StatusCode).Str("thing", td.ID).Str("url", url).
+			Str("body", strings.TrimSpace(string(data))).Msg("[channel:callThing] Refused by the Thing")
 		return nil, fail(failRefused, "access denied") // the Thing says no more (§2.9)
 	case resp.StatusCode >= 400 && resp.StatusCode < 500:
 		return nil, fail(failInvalid, strings.TrimSpace(string(data)))
