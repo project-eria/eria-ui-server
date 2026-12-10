@@ -75,10 +75,10 @@ func TestWritable(t *testing.T) {
 
 func TestHref(t *testing.T) {
 	p := loadTD(t, "volet").Properties["position"]
-	if got := href(p.Forms, "writeproperty"); got != "http://10.0.0.33:20001/voletSEJ/position" {
+	if got := href(p.Forms, "writeproperty"); got != "http://192.168.1.33:20001/voletSEJ/position" {
 		t.Errorf("href = %q", got)
 	}
-	if got := href(p.Forms, "observeproperty"); got != "ws://10.0.0.33:20001/voletSEJ/position" {
+	if got := href(p.Forms, "observeproperty"); got != "ws://192.168.1.33:20001/voletSEJ/position" {
 		t.Errorf("observe href = %q", got)
 	}
 }

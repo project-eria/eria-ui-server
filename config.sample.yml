@@ -2,7 +2,7 @@ port: 8090 # TLS port of the app's WebSocket
 location: Europe/Paris # required by eria-core (timezone)
 health: 127.0.0.1:8099 # plain HTTP health probe, node only
 # auth's tunnel listener and the house id (aud of the tokens)
-auth: 10.0.0.5:8443
+auth: 192.168.1.5:8443
 deployment: eria-maison
 # Files, relative to the folder of env ERIA_UI_SERVER_DATA when set
 cert: relay.crt # role relais-interieur or relais-exterieur, signed by eria-coordinator tls-sign
@@ -20,4 +20,4 @@ contexts: urn:eria:manager:context # manager-contexts: its active contexts choos
 # inner one can't be reached (from the VPN). The side comes from the
 # certificate's role (relais-interieur or relais-exterieur), never from here.
 # insideNets: [192.168.10.0/24, fd00:cafe::/48]
-# outerUrl: https://10.20.0.6:8090
+# outerUrl: https://192.168.20.6:8090

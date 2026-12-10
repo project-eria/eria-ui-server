@@ -62,7 +62,7 @@ func TestOuterAndInner(t *testing.T) {
 	}
 
 	inner := &Channel{}
-	if err := inner.place(roleCert(t, roleInner), []string{"10.9.0.0/16", "fd00:cafe::/48"}, "wss://10.20.0.5:8090"); err != nil {
+	if err := inner.place(roleCert(t, roleInner), []string{"10.9.0.0/16", "fd00:cafe::/48"}, "wss://192.168.20.5:8090"); err != nil {
 		t.Fatal(err)
 	}
 	if !inner.fromInside("10.9.3.4:5000") || !inner.fromInside("[fd00:cafe::1]:5000") || inner.fromInside("192.168.1.2:5000") {
@@ -75,7 +75,7 @@ func TestOuterAndInner(t *testing.T) {
 	}
 	inner.inside = nil // every address
 	a, _ = dial(url, parent)
-	if w := a.push("welcome"); w["outside"] != false || w["outerUrl"] != "wss://10.20.0.5:8090" {
+	if w := a.push("welcome"); w["outside"] != false || w["outerUrl"] != "wss://192.168.20.5:8090" {
 		t.Errorf("inner welcome = %v", w)
 	}
 
