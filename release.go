@@ -59,9 +59,9 @@ func checkRelease() map[string]any {
 	return releasePush()
 }
 
-// followRelease reads the coordinator's published version until ctx is done;
-// changed runs when it changes.
-func followRelease(ctx context.Context, coordinator string, roots []byte, changed func()) {
+// followRelease reads the coordinator's published version and themes until
+// ctx is done; changed runs when either changes.
+func followRelease(ctx context.Context, coordinator string, roots []byte, themes string, changed func()) {
 	client, err := inventory.CoordinatorClient(roots, 10*time.Second)
 	if err != nil {
 		zlog.Fatal().Err(err).Msg("[release] Bad deployment roots")
@@ -74,6 +74,12 @@ func followRelease(ctx context.Context, coordinator string, roots []byte, change
 				zlog.Warn().Err(err).Msg("[release] Can't read the app's release from the coordinator")
 			} else if old := _release.Swap(r); version(old) != version(r) {
 				zlog.Info().Str("version", version(r)).Msg("[release] App release")
+				changed()
+			}
+			var published []publishedTheme
+			if err := readCoordinator(ctx, client, coordinator, token, "themes", &published); err != nil {
+				zlog.Warn().Err(err).Msg("[themes] Can't read the published themes from the coordinator")
+			} else if placeThemes(themes, published) {
 				changed()
 			}
 		}
@@ -100,21 +106,26 @@ func version(r *Release) string {
 }
 
 func readRelease(ctx context.Context, client *http.Client, coordinator, token string) (*Release, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(coordinator, "/")+"/appRelease", nil)
+	var r *Release // null: none published
+	return r, readCoordinator(ctx, client, coordinator, token, "appRelease", &r)
+}
+
+// readCoordinator reads one property of the coordinator into v.
+func readCoordinator(ctx context.Context, client *http.Client, coordinator, token, property string, v any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(coordinator, "/")+"/"+property, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("coordinator answered %d", resp.StatusCode)
+		return fmt.Errorf("coordinator answered %d", resp.StatusCode)
 	}
-	var r *Release // null: none published
-	return r, json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r)
+	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(v)
 }
 
 // releasePush is what the apps get: the version and each target's descriptor.

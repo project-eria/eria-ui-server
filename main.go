@@ -136,7 +136,7 @@ func main() {
 		zlog.Fatal().Err(err).Msg("[main] Bad certificate role or insideNets")
 	}
 	if config.Coordinator != "" && !ch.outer {
-		go followRelease(ctx, config.Coordinator, roots, func() { hub.refresh("") })
+		go followRelease(ctx, config.Coordinator, roots, config.Themes, func() { hub.refresh("") })
 	}
 	server := &http.Server{
 		Addr:    fmt.Sprintf("%s:%d", config.Host, config.Port),
