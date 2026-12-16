@@ -29,9 +29,9 @@ func writeTheme(t *testing.T, dir, name string, files map[string]string, signed 
 
 func TestThemes(t *testing.T) {
 	dir := t.TempDir()
-	writeTheme(t, dir, "minimal", map[string]string{
-		"theme.json": `{"id":"minimal","name":"Minimal","version":"0.1.0","aspects":[{"id":"clair","name":"Clair"}],
-			"pages":[{"tag":"minimal-page"},{"tag":"minimal-wall","layout":"main"},{"tag":"minimal-phone","layout":"main"}]}`,
+	writeTheme(t, dir, "exemple", map[string]string{
+		"theme.json": `{"id":"exemple","name":"Exemple","version":"0.1.0","aspects":[{"id":"clair","name":"Clair"}],
+			"pages":[{"tag":"exemple-page"},{"tag":"exemple-wall","layout":"main"},{"tag":"exemple-phone","layout":"main"}]}`,
 		"index.js": "export {};",
 	}, true)
 	writeTheme(t, dir, "nosig", map[string]string{"theme.json": `{"id":"nosig"}`}, false)
@@ -41,24 +41,24 @@ func TestThemes(t *testing.T) {
 	for _, th := range Themes(dir) {
 		byID[th.ID] = th
 	}
-	if m := byID["minimal"]; m.Error != "" || m.Name != "Minimal" || len(m.Aspects) != 1 || m.Hash == "" || m.Report ||
-		!slices.Equal(m.Layouts, []string{"minimal-page", "main"}) {
-		t.Errorf("minimal = %+v", m)
+	if m := byID["exemple"]; m.Error != "" || m.Name != "Exemple" || len(m.Aspects) != 1 || m.Hash == "" || m.Report ||
+		!slices.Equal(m.Layouts, []string{"exemple-page", "main"}) {
+		t.Errorf("exemple = %+v", m)
 	}
 	if byID["nosig"].Error == "" || byID["renamed"].Error == "" {
 		t.Errorf("unsigned or renamed theme accepted: %+v %+v", byID["nosig"], byID["renamed"])
 	}
-	if themeHash(dir, "minimal") != byID["minimal"].Hash || themeHash(dir, "nosig") != "" || themeHash(dir, "") != "" {
+	if themeHash(dir, "exemple") != byID["exemple"].Hash || themeHash(dir, "nosig") != "" || themeHash(dir, "") != "" {
 		t.Error("themeHash gives a wrong answer")
 	}
-	a, err := themeArchive(dir, "minimal")
+	a, err := themeArchive(dir, "exemple")
 	if err != nil || a["signature"] != "c2lnbmF0dXJl" {
 		t.Fatalf("archive = %v, %v", a, err)
 	}
 	if raw, _ := base64.StdEncoding.DecodeString(a["archive"]); len(raw) == 0 {
 		t.Error("empty archive")
 	}
-	if _, err := themeArchive(dir, "../minimal"); err == nil {
+	if _, err := themeArchive(dir, "../exemple"); err == nil {
 		t.Error("path outside the themes folder accepted")
 	}
 }
