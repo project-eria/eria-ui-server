@@ -50,7 +50,6 @@ type AuthClient struct {
 type Config struct {
 	Version   int64            `json:"version"`
 	Pages     []Page           `json:"pages"`
-	HomePage  string           `json:"homePage"`
 	Contexts  []Context        `json:"contexts"`
 	Levels    []Level          `json:"levels"`
 	Hidden    []string         `json:"hidden"`
@@ -72,12 +71,9 @@ type TerminalScreen struct {
 	Name           string `json:"name"`
 	Screen         string `json:"screen"`
 	DetectedScreen string `json:"detectedScreen"`
-	HomePage       string `json:"homePage"`
 	// The profile given by the admin ("" = the default one), and the owner (a phone's person, 0: none).
 	TerminalProfile string `json:"terminalProfile"`
 	Owner           int64  `json:"owner"`
-	// The aspect the admin chose for it ("" = the pages' own).
-	Aspect string `json:"aspect"`
 }
 
 // NewAuthClient reaches auth at addr. roots holds the deployment root
@@ -355,8 +351,6 @@ func (a *AuthClient) OwnProfile(term string) string {
 	return defaultProfile
 }
 
-func (a *AuthClient) HomePage() string { return a.snapshot().HomePage }
-
 // SetpointTimeout is how long a set point of the Thing waits for the real state.
 func (a *AuthClient) SetpointTimeout(thing string) time.Duration {
 	if s := a.snapshot().SetpointTimeouts[thing]; s > 0 {
@@ -445,11 +439,6 @@ func (a *AuthClient) SaveTerminalProfile(token string, p TerminalProfile) (Termi
 
 func (a *AuthClient) ReportScreen(token, screen string) error {
 	_, err := a.call(http.MethodPost, "/v1/screen", token, map[string]string{"screen": screen}, nil)
-	return err
-}
-
-func (a *AuthClient) SetHomePage(token, id string) error {
-	_, err := a.call(http.MethodPut, "/v1/config/home-page", token, map[string]string{"page": id}, nil)
 	return err
 }
 

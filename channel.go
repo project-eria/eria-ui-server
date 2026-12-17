@@ -326,7 +326,7 @@ func (s *session) pushResources() {
 		themes = append(themes, map[string]string{"id": id, "hash": themeHash(s.ch.themes, id)})
 	}
 	s.ch.hub.push(s.client, map[string]any{"push": "resources", "pages": pages, "themes": themes,
-		"homePage": s.ch.auth.HomePage(), "terminalProfiles": seen.cards(s.ch.auth.TerminalProfiles()), "release": releasePush()})
+		"terminalProfiles": seen.cards(s.ch.auth.TerminalProfiles()), "release": releasePush()})
 }
 
 // current returns the accepted claims and token, nil when the app holds
@@ -478,7 +478,7 @@ func (s *session) handle(req request) (any, *opError) {
 		s.mu.Unlock()
 		s.pushResources()
 		return true, nil
-	case "savePage", "deletePage", "setHomePage", "saveTerminalProfile":
+	case "savePage", "deletePage", "saveTerminalProfile":
 		if s.ch.outer {
 			return nil, fail(failRefused, "the pages are written from inside the house only")
 		}
@@ -517,13 +517,6 @@ func (s *session) handle(req request) (any, *opError) {
 			return nil, s.authError(err)
 		}
 		return p, nil
-	case "setHomePage":
-		var id string
-		json.Unmarshal(req.Value, &id)
-		if err := s.ch.auth.SetHomePage(token, id); err != nil {
-			return nil, s.authError(err)
-		}
-		return true, nil
 
 	// --- Notifications (notices.go) ---
 	case "notices":
